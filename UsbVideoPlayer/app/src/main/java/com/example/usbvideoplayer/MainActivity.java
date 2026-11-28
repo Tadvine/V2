@@ -2,6 +2,7 @@ package com.example.usbvideoplayer;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
@@ -11,6 +12,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.util.Log;
 import android.view.View;
 
 import androidx.annotation.Nullable;
@@ -162,11 +164,33 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void chooseFolder() {
             runOnUiThread(() -> {
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-                        | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-                startActivityForResult(intent, REQUEST_FOLDER);
+                try {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+
+                    // Some Android TV firmware does not include a document picker.
+                    if (intent.resolveActivity(getPackageManager()) == null) {
+                        Toast.makeText(MainActivity.this,
+                                "برنامه انتخاب پوشه در این دستگاه در دسترس نیست",
+                                Toast.LENGTH_LONG).show();
+                        Log.e("USBVideoPlayer", "No activity can handle ACTION_OPEN_DOCUMENT_TREE");
+                        return;
+                    }
+
+                    startActivityForResult(intent, REQUEST_FOLDER);
+                } catch (ActivityNotFoundException e) {
+                    Log.e("USBVideoPlayer", "Document picker activity was not found", e);
+                    Toast.makeText(MainActivity.this,
+                            "امکان باز کردن انتخاب‌گر فلش وجود ندارد",
+                            Toast.LENGTH_LONG).show();
+                } catch (Exception e) {
+                    Log.e("USBVideoPlayer", "Failed to launch document picker", e);
+                    Toast.makeText(MainActivity.this,
+                            "خطا در باز کردن انتخاب‌گر فلش: " + e.getClass().getSimpleName(),
+                            Toast.LENGTH_LONG).show();
+                }
             });
         }
 
