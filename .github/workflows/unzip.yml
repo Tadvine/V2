@@ -17,7 +17,6 @@ jobs:
 
       - name: Extract ZIP
         run: |
-          mkdir -p extracted
           ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
@@ -25,23 +24,17 @@ jobs:
             exit 1
           fi
 
-          unzip -o "$ZIP_FILE" -d extracted
-
-          if [ -f extracted/project.zip ]; then
-            unzip -o extracted/project.zip -d extracted
-            rm extracted/project.zip
-          fi
-
-          find extracted -type f -exec mv -f {} . \;
-          rm -rf extracted
+          unzip -o "$ZIP_FILE" -d .
 
       - name: Remove ZIP
-        run: rm -f ./*.zip
+        run: |
+          rm -f ./*.zip
 
       - name: Commit extracted files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add -A
-          git commit -m "Extract project ZIP"
+          git commit -m "Extract ZIP with folder structure" || echo "No changes"
           git push
