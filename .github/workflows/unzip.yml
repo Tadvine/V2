@@ -8,6 +8,7 @@ on:
       - main
     paths:
       - 'tvm-source.zip'
+      - '.github/workflows/unzip.yml'
 
 permissions:
   contents: read
@@ -18,10 +19,11 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Check ZIP File
+      - name: Check ZIP
         run: |
+          ls -la
           test -f tvm-source.zip
           unzip -t tvm-source.zip
 
@@ -29,19 +31,32 @@ jobs:
         run: |
           mkdir -p extracted
           unzip -o tvm-source.zip -d extracted
+          echo "Extraction completed"
 
-      - name: Show Extracted Files
+      - name: Find Android Project
         run: |
-          echo "Extracted files:"
-          find extracted -maxdepth 4 -type f
+          find extracted -name settings.gradle -o -name settings.gradle.kts
+          find extracted -name build.gradle
 
-      - name: Check Android Project
+      - name: Verify Project
         run: |
-          test -f extracted/settings.gradle
-          test -f extracted/app/build.gradle
-          echo "Android project structure is OK"
+          SETTINGS=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -n 1)
 
-      - name: Upload Extracted Project
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle not found"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS")
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "ERROR: app/build.gradle not found"
+            exit 1
+          fi
+
+          echo "PROJECT FOUND: $PROJECT_DIR"
+
+      - name: Upload Extracted Files
         uses: actions/upload-artifact@v4
         with:
           name: Tvm-Extracted-Source
