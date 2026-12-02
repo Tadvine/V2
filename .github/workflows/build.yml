@@ -28,25 +28,22 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Verify Android Project
+      - name: Verify Project
         run: |
           test -f extracted/settings.gradle
           test -f extracted/app/build.gradle
-          echo "Tvm project verified successfully"
+          echo "Project verified"
 
-      - name: Build Debug APK
+      - name: Build APK
         working-directory: extracted
         run: gradle assembleDebug --no-daemon
 
