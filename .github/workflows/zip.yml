@@ -1,0 +1,54 @@
+
+name: Extract Tvm Project ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'Tvm-Android-WebView-Ready.zip'
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Verify ZIP File
+        run: |
+          test -f Tvm-Android-WebView-Ready.zip
+          unzip -t Tvm-Android-WebView-Ready.zip
+
+      - name: Extract Project
+        run: |
+          mkdir -p /tmp/tvm-project
+          unzip -o Tvm-Android-WebView-Ready.zip -d /tmp/tvm-project
+
+          test -f /tmp/tvm-project/settings.gradle
+          test -f /tmp/tvm-project/app/build.gradle
+          test -f /tmp/tvm-project/app/src/main/AndroidManifest.xml
+          test -f /tmp/tvm-project/.github/workflows/build.yml
+
+          cp -a /tmp/tvm-project/. .
+
+          echo "Tvm project extracted successfully."
+
+      - name: Commit Extracted Files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Install clean Tvm Android project"
+            git push
+          fi
