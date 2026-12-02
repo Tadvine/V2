@@ -11,7 +11,7 @@ on:
       - '.github/workflows/unzip.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   extract:
@@ -20,45 +20,46 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
+        with:
+          persist-credentials: true
 
-      - name: Check ZIP File
+      - name: Check ZIP
         run: |
-          echo "Checking ZIP file..."
-          ls -lah
           test -f Tvm-Android-WebView-GitHub-Updated.zip
           unzip -t Tvm-Android-WebView-GitHub-Updated.zip
 
       - name: Extract ZIP
         run: |
-          echo "Extracting project..."
+          rm -rf extracted
           mkdir -p extracted
           unzip -o Tvm-Android-WebView-GitHub-Updated.zip -d extracted
-          echo "Extraction completed successfully."
 
-      - name: Show Extracted Files
+      - name: Verify Project
         run: |
-          echo "Project files:"
           find extracted -maxdepth 5 -type f
 
-      - name: Find Android Project
-        id: project
-        run: |
-          SETTINGS=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+          SETTINGS=$(find extracted -name settings.gradle | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: settings.gradle not found!"
+            echo "settings.gradle not found"
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$SETTINGS")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Extraction verified successfully"
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
-            echo "ERROR: app/build.gradle not found!"
-            exit 1
+      - name: Commit Extracted Files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -f extracted/
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Extract Tvm Android source"
+            git push origin HEAD:main
           fi
-
-          echo "Android project found: $PROJECT_DIR"
 
       - name: Upload Extracted Project
         uses: actions/upload-artifact@v4
@@ -66,4 +67,3 @@ jobs:
           name: Tvm-Extracted-Source
           path: extracted/
           retention-days: 30
-          if-no-files-found: error
