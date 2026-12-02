@@ -27,13 +27,14 @@ jobs:
         run: |
           ZIP_FILE=""
 
-          if [ -f "Tvm-Android-WebView-Ready.zip" ]; then
-            ZIP_FILE="Tvm-Android-WebView-Ready.zip"
+          for FILE in Tvm-Android-WebView-Ready.zip Tvm-Android-WebView-GitHub-Updated.zip; do
+            if [ -f "$FILE" ]; then
+              ZIP_FILE="$FILE"
+              break
+            fi
+          done
 
-          elif [ -f "Tvm-Android-WebView-GitHub-Updated.zip" ]; then
-            ZIP_FILE="Tvm-Android-WebView-GitHub-Updated.zip"
-
-          else
+          if [ -z "$ZIP_FILE" ]; then
             mapfile -t FILES < <(
               find . -maxdepth 1 -type f \
               -name 'Tvm-Android-WebView*.zip'
@@ -42,48 +43,62 @@ jobs:
             if [ "${#FILES[@]}" -eq 1 ]; then
               ZIP_FILE="${FILES[0]}"
             else
-              echo "ZIP file not found or multiple ZIP files detected."
+              echo "ZIP file not found or ambiguous."
               ls -la
               exit 1
             fi
           fi
 
-          echo "Selected ZIP: $ZIP_FILE"
+          echo "Selected: $ZIP_FILE"
           echo "zip_file=$ZIP_FILE" >> "$GITHUB_OUTPUT"
 
       - name: Verify ZIP
         run: |
           unzip -t "${{ steps.findzip.outputs.zip_file }}"
 
-      - name: Extract Project
+      - name: Extract ZIP
         run: |
           mkdir -p /tmp/tvm-project
-
-          unzip -o \
-            "${{ steps.findzip.outputs.zip_file }}" \
+          unzip -oq "${{ steps.findzip.outputs.zip_file }}" \
             -d /tmp/tvm-project
 
-          test -f /tmp/tvm-project/settings.gradle
-          test -f /tmp/tvm-project/app/build.gradle
-          test -f /tmp/tvm-project/app/src/main/AndroidManifest.xml
-          test -f /tmp/tvm-project/.github/workflows/build.yml
-
-          echo "Project structure verified."
-
-      - name: Install Project Files
+      - name: Locate Project Root
+        id: locate
+        shell: bash
         run: |
-          cp -a /tmp/tvm-project/. .
+          SETTINGS=$(find /tmp/tvm-project \
+            -type f -name settings.gradle | head -n 1)
 
-          echo "Tvm project installed."
+          if [ -z "$SETTINGS" ]; then
+            echo "settings.gradle not found."
+            find /tmp/tvm-project -maxdepth 5 -type f
+            exit 1
+          fi
 
-      - name: Validate XML
+          PROJECT_ROOT=$(dirname "$SETTINGS")
+
+          test -f "$PROJECT_ROOT/app/build.gradle"
+          test -f "$PROJECT_ROOT/app/src/main/AndroidManifest.xml"
+
+          echo "Project root: $PROJECT_ROOT"
+          echo "project_root=$PROJECT_ROOT" >> "$GITHUB_OUTPUT"
+
+      - name: Install Project
+        run: |
+          cp -a "${{ steps.locate.outputs.project_root }}/." .
+
+          test -f settings.gradle
+          test -f app/build.gradle
+          test -f app/src/main/AndroidManifest.xml
+
+          echo "Project installed successfully."
+
+      - name: Validate Manifest
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
-
           ET.parse("app/src/main/AndroidManifest.xml")
-
-          print("AndroidManifest.xml is valid.")
+          print("Manifest XML is valid.")
           PY
 
       - name: Commit Changes
