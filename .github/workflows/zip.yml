@@ -1,5 +1,5 @@
 
-name: Extract Tvm Project ZIP
+name: Extract Tvm Android Project
 
 on:
   workflow_dispatch:
@@ -7,7 +7,8 @@ on:
     branches:
       - main
     paths:
-      - 'Tvm-Android-WebView-Ready.zip'
+      - 'Tvm-Android-WebView*.zip'
+      - '.github/workflows/zip.yml'
 
 permissions:
   contents: write
@@ -20,26 +21,72 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v5
 
-      - name: Verify ZIP File
+      - name: Find ZIP File
+        id: findzip
+        shell: bash
         run: |
-          test -f Tvm-Android-WebView-Ready.zip
-          unzip -t Tvm-Android-WebView-Ready.zip
+          ZIP_FILE=""
+
+          if [ -f "Tvm-Android-WebView-Ready.zip" ]; then
+            ZIP_FILE="Tvm-Android-WebView-Ready.zip"
+
+          elif [ -f "Tvm-Android-WebView-GitHub-Updated.zip" ]; then
+            ZIP_FILE="Tvm-Android-WebView-GitHub-Updated.zip"
+
+          else
+            mapfile -t FILES < <(
+              find . -maxdepth 1 -type f \
+              -name 'Tvm-Android-WebView*.zip'
+            )
+
+            if [ "${#FILES[@]}" -eq 1 ]; then
+              ZIP_FILE="${FILES[0]}"
+            else
+              echo "ZIP file not found or multiple ZIP files detected."
+              ls -la
+              exit 1
+            fi
+          fi
+
+          echo "Selected ZIP: $ZIP_FILE"
+          echo "zip_file=$ZIP_FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Verify ZIP
+        run: |
+          unzip -t "${{ steps.findzip.outputs.zip_file }}"
 
       - name: Extract Project
         run: |
           mkdir -p /tmp/tvm-project
-          unzip -o Tvm-Android-WebView-Ready.zip -d /tmp/tvm-project
+
+          unzip -o \
+            "${{ steps.findzip.outputs.zip_file }}" \
+            -d /tmp/tvm-project
 
           test -f /tmp/tvm-project/settings.gradle
           test -f /tmp/tvm-project/app/build.gradle
           test -f /tmp/tvm-project/app/src/main/AndroidManifest.xml
           test -f /tmp/tvm-project/.github/workflows/build.yml
 
+          echo "Project structure verified."
+
+      - name: Install Project Files
+        run: |
           cp -a /tmp/tvm-project/. .
 
-          echo "Tvm project extracted successfully."
+          echo "Tvm project installed."
 
-      - name: Commit Extracted Files
+      - name: Validate XML
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          ET.parse("app/src/main/AndroidManifest.xml")
+
+          print("AndroidManifest.xml is valid.")
+          PY
+
+      - name: Commit Changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -49,6 +96,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else
-            git commit -m "Install clean Tvm Android project"
+            git commit -m "Install Tvm Android project"
             git push
           fi
