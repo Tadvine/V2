@@ -1,5 +1,5 @@
 
-name: Extract Tvm Source ZIP
+name: Build Tvm Android APK
 
 on:
   workflow_dispatch:
@@ -7,63 +7,53 @@ on:
     branches:
       - main
     paths:
-      - 'Tvm-Android-WebView-GitHub-Updated.zip'
-      - '.github/workflows/unzip.yml'
+      - 'extracted/**'
+      - '.github/workflows/build.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  extract:
+  build:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
         with:
-          persist-credentials: true
+          distribution: temurin
+          java-version: '17'
 
-      - name: Check ZIP
-        run: |
-          test -f Tvm-Android-WebView-GitHub-Updated.zip
-          unzip -t Tvm-Android-WebView-GitHub-Updated.zip
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Extract ZIP
+      - name: Install Android SDK
         run: |
-          rm -rf extracted
-          mkdir -p extracted
-          unzip -o Tvm-Android-WebView-GitHub-Updated.zip -d extracted
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Verify Project
         run: |
-          find extracted -maxdepth 5 -type f
+          test -f extracted/settings.gradle
+          test -f extracted/app/build.gradle
+          echo "Tvm project verified"
 
-          SETTINGS=$(find extracted -name settings.gradle | head -n 1)
+      - name: Build Debug APK
+        working-directory: extracted
+        run: gradle assembleDebug --no-daemon
 
-          if [ -z "$SETTINGS" ]; then
-            echo "settings.gradle not found"
-            exit 1
-          fi
-
-          echo "Extraction verified successfully"
-
-      - name: Commit Extracted Files
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add -f extracted/
-
-          if git diff --cached --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "Extract Tvm Android source"
-            git push origin HEAD:main
-          fi
-
-      - name: Upload Extracted Project
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Tvm-Extracted-Source
-          path: extracted/
+          name: Tvm-Android-APK
+          path: extracted/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 30
