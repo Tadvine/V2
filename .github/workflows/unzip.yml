@@ -1,5 +1,5 @@
 
-name: Unzip and Build Tvm APK
+name: Extract Tvm Source ZIP
 
 on:
   workflow_dispatch:
@@ -8,52 +8,42 @@ on:
       - main
     paths:
       - 'tvm-source.zip'
-      - '.github/workflows/unzip.yml'
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  extract:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Check ZIP File
+        run: |
+          test -f tvm-source.zip
+          unzip -t tvm-source.zip
+
       - name: Extract ZIP
         run: |
-          mkdir -p project
-          unzip -o tvm-source.zip -d project
-          ls -la project
+          mkdir -p extracted
+          unzip -o tvm-source.zip -d extracted
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install SDK Packages
+      - name: Show Extracted Files
         run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          echo "Extracted files:"
+          find extracted -maxdepth 4 -type f
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+      - name: Check Android Project
+        run: |
+          test -f extracted/settings.gradle
+          test -f extracted/app/build.gradle
+          echo "Android project structure is OK"
 
-      - name: Build APK
-        working-directory: project
-        run: gradle assembleDebug --no-daemon
-
-      - name: Upload APK
+      - name: Upload Extracted Project
         uses: actions/upload-artifact@v4
         with:
-          name: Tvm-Android-APK
-          path: project/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          name: Tvm-Extracted-Source
+          path: extracted/
           retention-days: 30
