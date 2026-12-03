@@ -27,7 +27,10 @@ jobs:
         run: |
           ZIP_FILE=""
 
-          for FILE in Tvm-Android-WebView-Ready.zip Tvm-Android-WebView-GitHub-Updated.zip; do
+          for FILE in \
+            Tvm-Android-WebView-Ready.zip \
+            Tvm-Android-WebView-GitHub-Updated.zip
+          do
             if [ -f "$FILE" ]; then
               ZIP_FILE="$FILE"
               break
@@ -43,7 +46,7 @@ jobs:
             if [ "${#FILES[@]}" -eq 1 ]; then
               ZIP_FILE="${FILES[0]}"
             else
-              echo "ZIP file not found or ambiguous."
+              echo "ZIP not found or multiple ZIP files detected."
               ls -la
               exit 1
             fi
@@ -59,7 +62,9 @@ jobs:
       - name: Extract ZIP
         run: |
           mkdir -p /tmp/tvm-project
-          unzip -oq "${{ steps.findzip.outputs.zip_file }}" \
+
+          unzip -oq \
+            "${{ steps.findzip.outputs.zip_file }}" \
             -d /tmp/tvm-project
 
       - name: Locate Project Root
@@ -80,13 +85,19 @@ jobs:
           test -f "$PROJECT_ROOT/app/build.gradle"
           test -f "$PROJECT_ROOT/app/src/main/AndroidManifest.xml"
 
+          echo "Project root: $PROJECT_ROOT"
           echo "project_root=$PROJECT_ROOT" >> "$GITHUB_OUTPUT"
 
-      - name: Install Project
+      - name: Install Project Files
         run: |
-          cp -a "${{ steps.locate.outputs.project_root }}/." .
+          rsync -a \
+            --exclude='.github/' \
+            "${{ steps.locate.outputs.project_root }}/" ./
 
-      - name: Repair Manifest
+          echo "Project files installed."
+          echo "Existing GitHub workflows preserved."
+
+      - name: Repair Android Manifest
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -94,28 +105,38 @@ jobs:
           path = Path("app/src/main/AndroidManifest.xml")
           content = path.read_text(encoding="utf-8")
 
-          if r"\n" in content:
-              content = content.replace(r"\n", "\n")
-              path.write_text(content, encoding="utf-8")
-              print("Literal backslash-n sequences repaired.")
-          else:
-              print("No escaped newline found.")
+          content = content.replace(r"\n", "\n")
 
-          print("Manifest content:")
+          path.write_text(content, encoding="utf-8")
+
+          print("Manifest repair completed.")
+
           for number, line in enumerate(content.splitlines(), 1):
               print(f"{number}: {line}")
           PY
 
-      - name: Validate Manifest
+      - name: Validate Project Files
+        run: |
+          test -f settings.gradle
+          test -f build.gradle
+          test -f gradle.properties
+          test -f app/build.gradle
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/java/com/tadvine/tvm/MainActivity.java
+
+          echo "Required project files verified."
+
+      - name: Validate Manifest XML
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
 
           ET.parse("app/src/main/AndroidManifest.xml")
+
           print("AndroidManifest.xml is valid.")
           PY
 
-      - name: Commit Changes
+      - name: Commit Project
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -125,6 +146,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else
-            git commit -m "Install and repair Tvm Android project"
+            git commit -m "Install clean Tvm Android project"
             git push
           fi
