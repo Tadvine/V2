@@ -49,7 +49,7 @@ jobs:
             fi
           fi
 
-          echo "Selected: $ZIP_FILE"
+          echo "Selected ZIP: $ZIP_FILE"
           echo "zip_file=$ZIP_FILE" >> "$GITHUB_OUTPUT"
 
       - name: Verify ZIP
@@ -80,25 +80,39 @@ jobs:
           test -f "$PROJECT_ROOT/app/build.gradle"
           test -f "$PROJECT_ROOT/app/src/main/AndroidManifest.xml"
 
-          echo "Project root: $PROJECT_ROOT"
           echo "project_root=$PROJECT_ROOT" >> "$GITHUB_OUTPUT"
 
       - name: Install Project
         run: |
           cp -a "${{ steps.locate.outputs.project_root }}/." .
 
-          test -f settings.gradle
-          test -f app/build.gradle
-          test -f app/src/main/AndroidManifest.xml
+      - name: Repair Manifest
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
 
-          echo "Project installed successfully."
+          path = Path("app/src/main/AndroidManifest.xml")
+          content = path.read_text(encoding="utf-8")
+
+          if r"\n" in content:
+              content = content.replace(r"\n", "\n")
+              path.write_text(content, encoding="utf-8")
+              print("Literal backslash-n sequences repaired.")
+          else:
+              print("No escaped newline found.")
+
+          print("Manifest content:")
+          for number, line in enumerate(content.splitlines(), 1):
+              print(f"{number}: {line}")
+          PY
 
       - name: Validate Manifest
         run: |
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
+
           ET.parse("app/src/main/AndroidManifest.xml")
-          print("Manifest XML is valid.")
+          print("AndroidManifest.xml is valid.")
           PY
 
       - name: Commit Changes
@@ -111,6 +125,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else
-            git commit -m "Install Tvm Android project"
+            git commit -m "Install and repair Tvm Android project"
             git push
           fi
